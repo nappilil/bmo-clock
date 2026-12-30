@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#83d1b8">
+  <title>Mint Clock OS — local time & weather</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --screen: #d8f4dc;
+      --ink: #173e49;
+      --line: #75b8a5;
+      --sun: #edba43;
+      --pixel-font: "VT323", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { width: 100%; min-height: 100%; }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      place-items: stretch;
+      overflow: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 50% 48%, #f0f8d6 0, #b2e5c4 46%, transparent 77%),
+        #94d9c2;
+      font-family: var(--pixel-font);
+    }
+
+    button { color: inherit; font: inherit; }
+    button:focus-visible { outline: 3px solid var(--sun); outline-offset: 4px; }
+
+    .device {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) clamp(68px, 10.1vh, 78px);
+      gap: clamp(14px, 2.1vh, 18px) 0;
+      padding: clamp(30px, 6.5vh, 50px) clamp(18px, 3.5vw, 40px) clamp(17px, 2.5vh, 22px);
+      border: 3px solid #367b77;
+      border-radius: clamp(24px, 4vw, 48px);
+      background:
+        linear-gradient(135deg, #84d6b9 0%, #69c9a9 56%, #5dbb9f 100%);
+      box-shadow:
+        inset 0 0 0 7px #b4ead1,
+        inset 0 -9px 0 #469b89,
+        0 20px 45px #2c806e33;
+      animation: arrive .7s ease-out both;
+    }
+
+    .screen {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      grid-column: 1;
+      grid-row: 1;
+      overflow: hidden;
+      border: 5px solid #397e7a;
+      border-radius: 29px;
+      background: var(--screen);
+      box-shadow:
+        0 0 0 4px #a9e2ce,
+        inset 0 0 0 2px #b0dfc8,
+        inset 0 0 28px #7cbba51c;
+    }
+
+    .os-bar {
+      position: relative;
+      z-index: 4;
+      height: 41px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #92cbb4;
+      background: #e4f8dfb8;
+      color: #467c79;
+      font-family: var(--pixel-font);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .system-icons { display: flex; align-items: center; gap: 13px; }
+    .wifi-icon { width: 17px; height: 13px; }
+    .battery-icon { position: relative; width: 23px; height: 12px; border: 2px solid #4f8a81; border-radius: 3px; }
+    .battery-icon::before { position: absolute; inset: 2px; content: ""; background: #4f8a81; }
+    .battery-icon::after { position: absolute; top: 2px; right: -5px; width: 3px; height: 4px; content: ""; border-radius: 0 2px 2px 0; background: #4f8a81; }
+
+    .screen-content {
+      position: relative;
+      height: calc(100% - 41px);
+      min-height: 0;
+      padding: clamp(13px, 2.5vh, 25px) clamp(15px, 4vw, 48px) 17px;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      justify-items: center;
+      text-align: center;
+    }
+
+    .pixel-face {
+      position: relative;
+      z-index: 1;
+      grid-row: 1;
+      height: 41px;
+      margin: 0 0 4px;
+      display: flex;
+      align-items: center;
+      gap: clamp(45px, 10vw, 105px);
+      animation: face-bob 3.8s ease-in-out infinite;
+    }
+
+    .pixel-eye {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--ink);
+      transition: background-color .18s ease, border-color .18s ease;
+    }
+
+    .pixel-smile { width: 63px; height: 29px; overflow: visible; transform: translateY(4px); }
+    .pixel-smile path { transition: opacity .18s ease; }
+    .pixel-smile-open { opacity: 0; }
+    .pixel-face.expression-closed .pixel-eye,
+    .pixel-face.expression-wink .pixel-eye:last-child {
+      background: transparent;
+      border-top: 2px solid var(--ink);
+    }
+    .pixel-face.expression-open .pixel-smile-line { opacity: 0; }
+    .pixel-face.expression-open .pixel-smile-open { opacity: 1; }
+
+    .clock-info {
+      position: relative;
+      z-index: 1;
+      grid-row: 2;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .time {
+      margin: 0;
+      color: var(--ink);
+      font-family: var(--pixel-font);
+      font-size: clamp(66px, 12vw, 124px);
+      font-weight: 900;
+      letter-spacing: -.045em;
+      line-height: .96;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .date {
+      margin: 9px 0 0;
+      color: var(--ink);
+      font-family: var(--pixel-font);
+      font-size: clamp(19px, 3.2vw, 31px);
+      font-weight: 800;
+      letter-spacing: -.035em;
+    }
+
+    .weather-line {
+      min-height: 46px;
+      margin: 11px 0 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 11px;
+      color: var(--ink);
+      font-size: clamp(16px, 2.4vw, 23px);
+      font-weight: 800;
+    }
+
+    .current-icon { width: 43px; height: 43px; flex: 0 0 auto; }
+    .weather-divider { color: #548581; }
+
+    .forecast {
+      width: min(88%, 850px);
+      min-height: clamp(116px, 17vh, 142px);
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      overflow: hidden;
+      border: 2px solid var(--line);
+      border-radius: 12px;
+      background: #def5dd;
+      box-shadow: 0 3px 0 #acd9c3;
+    }
+
+    .forecast-day {
+      min-width: 0;
+      padding: 10px 4px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background .18s, transform .18s;
+    }
+    .forecast-day + .forecast-day { border-left: 2px solid var(--line); }
+    .forecast-day:hover { transform: translateY(-2px); background: #edf8d7; }
+    .forecast-name {
+      color: var(--ink);
+      font-family: var(--pixel-font);
+      font-size: clamp(11px, 1.6vw, 16px);
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+    .forecast-icon { width: 36px; height: 36px; }
+    .forecast-temps {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      color: var(--ink);
+      font-size: clamp(13px, 1.8vw, 18px);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .weather-controls-row { width: min(88%, 850px); }
+    .weather-controls { display: flex; gap: 8px; }
+
+    .forecast-section {
+      position: relative;
+      z-index: 1;
+      grid-row: 3;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .status {
+      min-height: 14px;
+      margin: 9px 0 0;
+      color: #548581;
+      font-family: var(--pixel-font);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .status.error { color: #a33c4b; }
+
+    .screen-cloud {
+      position: absolute;
+      z-index: 0;
+      width: 74px;
+      height: 44px;
+      color: #64a89b;
+      opacity: .66;
+      pointer-events: none;
+      animation: cloud-drift 7s ease-in-out infinite;
+    }
+    .cloud-one { top: 17%; right: 5%; }
+    .cloud-two { bottom: 13%; left: 4%; width: 62px; animation-delay: -3s; }
+    .screen-star {
+      position: absolute;
+      z-index: 0;
+      width: 12px;
+      height: 12px;
+      background: #77b8a2;
+      opacity: .6;
+      clip-path: polygon(40% 0, 60% 0, 60% 40%, 100% 40%, 100% 60%, 60% 60%, 60% 100%, 40% 100%, 40% 60%, 0 60%, 0 40%, 40% 40%);
+      animation: twinkle 2.5s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .star-one { top: 15%; left: 20%; }
+    .star-two { top: 42%; right: 7%; animation-delay: .9s; }
+    .star-three { bottom: 24%; left: 8%; animation-delay: 1.5s; }
+
+    .unit-button, .refresh-button {
+      min-width: 0;
+      height: 32px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: #245960;
+      font-family: var(--pixel-font);
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: transform .15s, background .15s;
+    }
+    .unit-button:hover, .refresh-button:hover { transform: translateY(-2px); background: transparent; }
+    .refresh-button { min-width: 0; padding: 0 5px; font-size: 21px; }
+    .refresh-button:disabled { opacity: .55; cursor: wait; transform: none; }
+
+    .bottom-controls {
+      grid-column: 1;
+      grid-row: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 clamp(27px, 3vw, 32px) 0 clamp(18px, 2vw, 24px);
+    }
+    .dpad {
+      position: relative;
+      top: -5px;
+      width: clamp(68px, 7.6vw, 78px);
+      height: clamp(68px, 7.6vw, 78px);
+      filter: drop-shadow(0 3px 0 #a17f3f);
+    }
+    .dpad::before, .dpad::after {
+      position: absolute;
+      content: "";
+      border: 2px solid #b28c3e;
+      border-radius: 5px;
+      background: #f2cb61;
+      box-shadow: inset 0 0 0 2px #ffe28a;
+    }
+    .dpad::before { top: 0; left: 32.3%; width: 35.3%; height: 100%; }
+    .dpad::after { top: 32.3%; left: 0; width: 100%; height: 35.3%; }
+    .dpad-direction {
+      position: absolute;
+      z-index: 1;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      touch-action: manipulation;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: transform .1s ease, background .1s ease, box-shadow .1s ease;
+    }
+    .dpad-direction:focus-visible { outline: 2px solid #173e49; outline-offset: 1px; }
+    .dpad-direction-up { top: 0; left: 32.3%; width: 35.3%; height: 32.3%; }
+    .dpad-direction-right { top: 32.3%; right: 0; width: 32.3%; height: 35.3%; }
+    .dpad-direction-down { bottom: 0; left: 32.3%; width: 35.3%; height: 32.3%; }
+    .dpad-direction-left { top: 32.3%; left: 0; width: 32.3%; height: 35.3%; }
+    .dpad-direction:active, .dpad-direction.is-pressed {
+      border-radius: 4px;
+      background: linear-gradient(145deg, #e8b83d, #f6d56e);
+      box-shadow: inset 2px 2px 4px #a97b2a, inset -2px -2px 2px #ffe69b;
+      transform: scale(.9);
+    }
+
+    .button-group {
+      position: relative;
+      align-self: end;
+      width: clamp(142px, 15.8vw, 162px);
+      height: clamp(66px, 7.34vw, 75px);
+      margin-bottom: 2px;
+    }
+    .action-button {
+      position: absolute;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      touch-action: manipulation;
+      transition: transform .1s ease, filter .12s ease;
+    }
+    .action-button:focus-visible { outline: 3px solid #173e49; outline-offset: 5px; }
+    .action-button:nth-child(1) {
+      top: clamp(4px, .45vw, 5px);
+      left: 0;
+      width: clamp(32px, 3.8vw, 39px);
+      height: clamp(32px, 3.8vw, 39px);
+    }
+    .action-button:nth-child(2) {
+      top: clamp(22px, 2.7vw, 28px);
+      left: clamp(40px, 5vw, 51px);
+      width: clamp(40px, 4.6vw, 47px);
+      height: clamp(40px, 4.6vw, 47px);
+    }
+    .action-button:nth-child(3) {
+      top: clamp(4px, .45vw, 5px);
+      left: clamp(78px, 8.7vw, 89px);
+      width: clamp(31px, 3.7vw, 38px);
+      height: clamp(31px, 3.7vw, 38px);
+    }
+    .button-art {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      filter: drop-shadow(0 2px 0 #071719);
+      transition: filter .12s ease;
+    }
+    .action-button:active, .action-button.is-pressed {
+      transform: translateY(3px) scale(.94);
+      filter: brightness(.84);
+    }
+    .action-button:active .button-art, .action-button.is-pressed .button-art {
+      filter: drop-shadow(0 0 0 #071719);
+    }
+    .action-triangle-front { fill: #22d4df; stroke: #071719; stroke-width: 2.5; stroke-linejoin: round; }
+    .action-red-front { fill: #ff0752; stroke: #071719; stroke-width: 3; }
+    .action-green-front { fill: #00e84a; stroke: #071719; stroke-width: 3; }
+    .action-highlight { fill: none; stroke: #ffffff99; stroke-linecap: round; stroke-width: 2; }
+    .dpad-direction { -webkit-tap-highlight-color: transparent; }
+
+    @keyframes arrive { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes face-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+    @keyframes twinkle { 0%, 100% { transform: scale(.8); opacity: .4; } 50% { transform: scale(1.2); opacity: .9; } }
+    @keyframes cloud-drift { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(5px); } }
+
+    @media (max-height: 650px) and (orientation: landscape) {
+      .device { grid-template-rows: minmax(0, 1fr) 54px; gap: 8px 0; padding: 13px 20px 10px; }
+      .screen-content { padding-top: 7px; padding-bottom: 7px; }
+      .pixel-face { height: 30px; margin-bottom: 0; }
+      .time { font-size: clamp(54px, 10vw, 90px); }
+      .date { margin-top: 4px; font-size: clamp(17px, 2.6vw, 24px); }
+      .weather-line { min-height: 36px; margin-top: 5px; }
+      .current-icon { width: 34px; height: 34px; }
+      .weather-controls-row { margin-top: 8px; }
+      .forecast { min-height: 76px; margin-top: 5px; }
+      .forecast-icon { width: 29px; height: 29px; }
+      .status { margin-top: 4px; }
+      .bottom-controls { padding-inline: 14px; }
+      .dpad { transform: scale(.8); transform-origin: left center; }
+      .button-group { width: 110px; height: 50px; margin-bottom: 0; }
+      .action-button { width: 34px; height: 34px; }
+      .action-button:nth-child(1) { top: 0; left: 0; }
+      .action-button:nth-child(2) { top: 16px; left: 38px; width: 34px; height: 34px; }
+      .action-button:nth-child(3) { top: 0; left: 76px; }
+    }
+
+    @media (orientation: portrait) {
+      .device {
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
+        aspect-ratio: auto;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) 53px;
+        gap: 12px 0;
+        padding: 17px 15px 12px;
+        border-radius: clamp(22px, 5vw, 42px);
+      }
+      .screen { border-width: 4px; border-radius: 23px; }
+      .os-bar { height: 35px; padding-inline: 12px; font-size: 12px; }
+      .screen-content { height: calc(100% - 35px); padding: 10px 11px; }
+      .pixel-face { height: 32px; gap: 46px; }
+      .pixel-eye { width: 10px; height: 10px; }
+      .pixel-smile { width: 49px; height: 24px; }
+      .time { font-size: clamp(44px, 10vw, 78px); }
+      .date { font-size: clamp(15px, 3.4vw, 24px); }
+      .weather-line { gap: 7px; font-size: clamp(12px, 2.8vw, 18px); }
+      .current-icon { width: 34px; height: 34px; }
+      .weather-controls-row { margin-top: clamp(13px, 2.7vh, 24px); }
+      .forecast { min-height: 93px; margin-top: 7px; }
+      .forecast-day { padding: 7px 2px; gap: 3px; }
+      .forecast-name { font-size: clamp(9px, 2vw, 13px); }
+      .forecast-icon { width: 29px; height: 29px; }
+      .forecast-temps { gap: 3px; font-size: clamp(11px, 2vw, 15px); }
+      .status { font-size: 9px; }
+      .bottom-controls { padding-inline: 12px 6px; }
+      .dpad { transform: scale(.8); transform-origin: left center; }
+    }
+
+    @media (max-width: 420px) and (orientation: portrait) {
+      .device { padding: 12px 7px 9px; gap: 9px 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 45px; }
+      .screen-content { padding-inline: 7px; }
+      .time { font-size: clamp(40px, 10vw, 56px); }
+      .forecast { min-height: 83px; }
+      .forecast-icon { width: 24px; height: 24px; }
+      .forecast-temps { font-size: 9px; }
+      .forecast-name { font-size: 8px; }
+      .weather-controls { gap: 5px; }
+      .unit-button, .refresh-button { min-width: 29px; height: 27px; font-size: 11px; }
+      .refresh-button { font-size: 16px; }
+      .bottom-controls { padding-left: 7px; }
+      .dpad { transform: scale(.67); }
+      .button-group { width: 104px; height: 50px; margin-bottom: 0; }
+      .action-button { width: 30px; height: 30px; border-width: 2px; }
+      .action-button:nth-child(1) { top: 0; left: 0; }
+      .action-button:nth-child(2) { top: 16px; left: 36px; width: 30px; height: 30px; }
+      .action-button:nth-child(3) { top: 0; left: 72px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="device" aria-label="Mint clock">
+    <section class="screen" aria-label="Clock and local weather">
+      <header class="os-bar">
+        <span>v1.0</span>
+        <span class="system-icons" aria-hidden="true">
+          <span class="battery-icon" aria-hidden="true"></span>
+          <svg class="wifi-icon" viewBox="0 0 20 15" aria-hidden="true">
+            <path d="M1 5.5a13 13 0 0 1 18 0M4.5 9a8 8 0 0 1 11 0M8 12.5a3 3 0 0 1 4 0" fill="none" stroke="#4f8a81" stroke-width="2.5" stroke-linecap="square"/>
+            <rect x="9" y="14" width="3" height="2" fill="#4f8a81"/>
+          </svg>
+        </span>
+      </header>
+
+      <div class="screen-content">
+        <svg class="screen-cloud cloud-one" viewBox="0 0 64 40" aria-hidden="true" shape-rendering="crispEdges">
+          <path d="M12 31h40v-7h-5v-8h-7v-7h-8v5h-6v6h-8v5h-6z" fill="none" stroke="currentColor" stroke-width="3"/>
+          <path d="M15 29h36v-6h-7v-8h-8v-6h-6v5h-6v6h-7v5h-4v4z" fill="#d8f4dc"/>
+        </svg>
+        <svg class="screen-cloud cloud-two" viewBox="0 0 64 40" aria-hidden="true" shape-rendering="crispEdges">
+          <path d="M12 31h40v-7h-5v-8h-7v-7h-8v5h-6v6h-8v5h-6z" fill="none" stroke="currentColor" stroke-width="3"/>
+          <path d="M15 29h36v-6h-7v-8h-8v-6h-6v5h-6v6h-7v5h-4v4z" fill="#d8f4dc"/>
+        </svg>
+        <span class="screen-star star-one" aria-hidden="true"></span>
+        <span class="screen-star star-two" aria-hidden="true"></span>
+        <span class="screen-star star-three" aria-hidden="true"></span>
+
+        <div class="pixel-face" aria-hidden="true">
+          <span class="pixel-eye"></span>
+          <svg class="pixel-smile" viewBox="0 0 63 29">
+            <path class="pixel-smile-line" d="M7 7c11 17 38 17 49 0" fill="none" stroke="#173e49" stroke-width="4" stroke-linecap="round"/>
+            <path class="pixel-smile-open" d="M11 8 Q31.5 21 52 8 Q50 27 31.5 27 Q13 27 11 8Z" fill="#79bd92" stroke="#173e49" stroke-width="3" stroke-linejoin="round"/>
+          </svg>
+          <span class="pixel-eye"></span>
+        </div>
+
+        <div class="clock-info">
+          <time class="time" id="time">--:--</time>
+          <p class="date" id="date">Finding your day...</p>
+
+          <div class="weather-line" aria-label="Current local weather">
+            <svg class="current-icon" id="current-icon" viewBox="0 0 64 64" aria-hidden="true"></svg>
+            <span id="current-temp">--°</span>
+            <span class="weather-divider" aria-hidden="true">·</span>
+            <span id="condition">Checking the sky</span>
+          </div>
+        </div>
+
+        <div class="forecast-section">
+          <div class="weather-controls-row">
+            <div class="weather-controls" role="group" aria-label="Weather controls">
+              <button class="unit-button" id="units" type="button" aria-label="Switch temperature units">°F</button>
+              <button class="refresh-button" id="refresh" type="button" aria-label="Refresh your local weather" title="Refresh local weather">↻</button>
+            </div>
+          </div>
+          <div class="forecast" id="forecast" aria-label="Five-day forecast" aria-live="polite">
+            <div class="forecast-day"><span class="forecast-name">···</span><svg class="forecast-icon" viewBox="0 0 64 64" aria-hidden="true"></svg><span class="forecast-temps">--° / --°</span></div>
+            <div class="forecast-day"><span class="forecast-name">···</span><svg class="forecast-icon" viewBox="0 0 64 64" aria-hidden="true"></svg><span class="forecast-temps">--° / --°</span></div>
+            <div class="forecast-day"><span class="forecast-name">···</span><svg class="forecast-icon" viewBox="0 0 64 64" aria-hidden="true"></svg><span class="forecast-temps">--° / --°</span></div>
+            <div class="forecast-day"><span class="forecast-name">···</span><svg class="forecast-icon" viewBox="0 0 64 64" aria-hidden="true"></svg><span class="forecast-temps">--° / --°</span></div>
+            <div class="forecast-day"><span class="forecast-name">···</span><svg class="forecast-icon" viewBox="0 0 64 64" aria-hidden="true"></svg><span class="forecast-temps">--° / --°</span></div>
+          </div>
+          <p class="status" id="status" role="status" aria-live="polite">Finding your location...</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="bottom-controls" role="group" aria-label="Console buttons">
+      <span class="dpad" role="group" aria-label="Directional pad">
+        <button class="dpad-direction dpad-direction-up" type="button" aria-label="Up"></button>
+        <button class="dpad-direction dpad-direction-right" type="button" aria-label="Right"></button>
+        <button class="dpad-direction dpad-direction-down" type="button" aria-label="Down"></button>
+        <button class="dpad-direction dpad-direction-left" type="button" aria-label="Left"></button>
+      </span>
+      <span class="button-group">
+        <button class="action-button" type="button" aria-label="Blue triangle button" title="Blue triangle" data-expression="wink">
+          <svg class="button-art" viewBox="0 0 52 52" aria-hidden="true">
+            <polygon class="action-triangle-front" points="26,4 47,41 4,41"/>
+          </svg>
+        </button>
+        <button class="action-button" type="button" aria-label="Red circle button" title="Red circle" data-expression="closed">
+          <svg class="button-art" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="action-red-front" cx="26" cy="26" r="19"/>
+            <path class="action-highlight" d="M13 14c3-4 7-6 11-6"/>
+          </svg>
+        </button>
+        <button class="action-button" type="button" aria-label="Green circle button" title="Green circle" data-expression="open">
+          <svg class="button-art" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="action-green-front" cx="26" cy="26" r="17"/>
+            <path class="action-highlight" d="M14 15c3-3 6-4 9-4"/>
+          </svg>
+        </button>
+      </span>
+    </div>
+  </main>
+
+  <script>
+    const timeElement = document.getElementById("time");
+    const dateElement = document.getElementById("date");
+    const currentTempElement = document.getElementById("current-temp");
+    const currentIconElement = document.getElementById("current-icon");
+    const conditionElement = document.getElementById("condition");
+    const forecastElement = document.getElementById("forecast");
+    const statusElement = document.getElementById("status");
+    const unitsButton = document.getElementById("units");
+    const refreshButton = document.getElementById("refresh");
+
+    let useCelsius = false;
+    let latestWeather = null;
+    let locationRequestNumber = 0;
+    let weatherRequestNumber = 0;
+
+    const weatherDescriptions = {
+      0: ["Clear", "sun"], 1: ["Mostly clear", "partly"], 2: ["Partly cloudy", "partly"],
+      3: ["Cloudy", "cloud"], 45: ["Foggy", "fog"], 48: ["Icy fog", "fog"],
+      51: ["Light drizzle", "rain"], 53: ["Drizzle", "rain"], 55: ["Heavy drizzle", "rain"],
+      56: ["Freezing drizzle", "snow"], 57: ["Icy drizzle", "snow"],
+      61: ["Light rain", "rain"], 63: ["Rain", "rain"], 65: ["Heavy rain", "rain"],
+      66: ["Icy rain", "snow"], 67: ["Freezing rain", "snow"],
+      71: ["Light snow", "snow"], 73: ["Snow", "snow"], 75: ["Heavy snow", "snow"],
+      77: ["Snow grains", "snow"], 80: ["Rain showers", "rain"], 81: ["Showers", "rain"],
+      82: ["Heavy showers", "storm"], 85: ["Snow showers", "snow"], 86: ["Heavy snow", "snow"],
+      95: ["Thunderstorm", "storm"], 96: ["Storm & hail", "storm"], 99: ["Storm & hail", "storm"]
+    };
+
+    const cloudShape = `
+      <g fill="#759ba0">
+        <rect x="21" y="14" width="22" height="8"/>
+        <rect x="14" y="22" width="36" height="8"/>
+        <rect x="10" y="30" width="44" height="12"/>
+        <rect x="14" y="42" width="36" height="6"/>
+      </g>
+      <g fill="#a8c8bd">
+        <rect x="24" y="18" width="16" height="3"/>
+        <rect x="17" y="26" width="9" height="3"/>
+      </g>`;
+
+    function weatherGlyph(code) {
+      const type = (weatherDescriptions[code] || ["Cloudy", "cloud"])[1];
+      const sun = `
+        <g fill="#edba43">
+          <rect x="28" y="3" width="8" height="9"/><rect x="28" y="52" width="8" height="9"/>
+          <rect x="3" y="28" width="9" height="8"/><rect x="52" y="28" width="9" height="8"/>
+          <rect x="10" y="10" width="8" height="8"/><rect x="46" y="46" width="8" height="8"/>
+          <rect x="46" y="10" width="8" height="8"/><rect x="10" y="46" width="8" height="8"/>
+          <rect x="19" y="19" width="26" height="26"/>
+        </g>
+        <rect x="24" y="24" width="16" height="16" fill="#f4d96d"/>`;
+      let art = "";
+      if (type === "sun") art = sun;
+      if (type === "partly") art = `${sun}<g transform="translate(4 13)">${cloudShape}</g>`;
+      if (type === "cloud" || type === "fog") art = cloudShape;
+      if (type === "rain") art = `${cloudShape}<g fill="#598fb0"><rect x="18" y="51" width="5" height="9"/><rect x="31" y="51" width="5" height="9"/><rect x="44" y="51" width="5" height="9"/></g>`;
+      if (type === "snow") art = `${cloudShape}<g fill="#69a9bd"><rect x="17" y="53" width="6" height="6"/><rect x="30" y="53" width="6" height="6"/><rect x="43" y="53" width="6" height="6"/></g>`;
+      if (type === "storm") art = `${cloudShape}<path d="M34 39h9L33 53h7l-14 13 4-15h-7z" fill="#edba43"/>`;
+      if (type === "fog") art += `<g fill="#83b8a9"><rect x="5" y="50" width="54" height="4"/><rect x="11" y="57" width="43" height="4"/></g>`;
+      return art;
+    }
+
+    function updateClock() {
+      const now = new Date();
+      timeElement.dateTime = now.toISOString();
+      timeElement.textContent = new Intl.DateTimeFormat(undefined, {
+        hour: "2-digit", minute: "2-digit"
+      }).format(now);
+      dateElement.textContent = new Intl.DateTimeFormat(undefined, {
+        weekday: "long", month: "short", day: "numeric"
+      }).format(now);
+    }
+
+    function displayTemperature(celsius) {
+      const value = useCelsius ? celsius : celsius * 9 / 5 + 32;
+      return `${Math.round(value)}°`;
+    }
+
+    function setStatus(message, isError) {
+      statusElement.textContent = message;
+      statusElement.classList.toggle("error", Boolean(isError));
+    }
+
+    function renderWeather(data) {
+      const current = data.current;
+      const [condition] = weatherDescriptions[current.weather_code] || ["Cloudy", "cloud"];
+      currentTempElement.textContent = displayTemperature(current.temperature_2m);
+      conditionElement.textContent = condition;
+      currentIconElement.innerHTML = weatherGlyph(current.weather_code);
+
+      forecastElement.replaceChildren();
+      const daily = data.daily;
+      for (let index = 1; index < 6; index += 1) {
+        const date = new Date(`${daily.time[index]}T12:00:00`);
+        const card = document.createElement("div");
+        card.className = "forecast-day";
+
+        const name = document.createElement("span");
+        name.className = "forecast-name";
+        name.textContent = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
+
+        const iconNode = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        iconNode.classList.add("forecast-icon");
+        iconNode.setAttribute("viewBox", "0 0 64 64");
+        iconNode.setAttribute("aria-hidden", "true");
+        iconNode.innerHTML = weatherGlyph(daily.weather_code[index]);
+
+        const temps = document.createElement("span");
+        temps.className = "forecast-temps";
+        const [high, low] = [
+          displayTemperature(daily.temperature_2m_max[index]),
+          displayTemperature(daily.temperature_2m_min[index])
+        ];
+        temps.textContent = `${high} / ${low}`;
+
+        card.append(name, iconNode, temps);
+        forecastElement.append(card);
+      }
+    }
+
+    async function loadWeather(coordinates) {
+      const thisRequest = ++weatherRequestNumber;
+      refreshButton.disabled = true;
+      setStatus("Loading local weather...", false);
+
+      const url = new URL("https://api.open-meteo.com/v1/forecast");
+      url.search = new URLSearchParams({
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+        current: "temperature_2m,weather_code",
+        daily: "weather_code,temperature_2m_max,temperature_2m_min",
+        temperature_unit: "celsius",
+        forecast_days: "6",
+        timezone: "auto"
+      });
+
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Weather service returned ${response.status}.`);
+        const data = await response.json();
+        if (!data.current || !data.daily || data.daily.time.length < 6) {
+          throw new Error("Weather service returned incomplete forecast data.");
+        }
+        if (thisRequest !== weatherRequestNumber) return;
+        latestWeather = data;
+        renderWeather(data);
+        setStatus("Local weather updated.", false);
+      } catch (error) {
+        if (thisRequest !== weatherRequestNumber) return;
+        const message = error instanceof Error ? error.message : "Could not load weather.";
+        setStatus(`${message} Tap refresh to try again.`, true);
+      } finally {
+        if (thisRequest === weatherRequestNumber) refreshButton.disabled = false;
+      }
+    }
+
+    function findMyLocation() {
+      const thisRequest = ++locationRequestNumber;
+      if (!navigator.geolocation) {
+        setStatus("Location isn't available in this browser.", true);
+        return;
+      }
+
+      refreshButton.disabled = true;
+      setStatus("Asking for your location...", false);
+      navigator.geolocation.getCurrentPosition(
+        position => {
+          if (thisRequest !== locationRequestNumber) return;
+          const coordinates = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude
+          };
+          loadWeather(coordinates);
+        },
+        error => {
+          if (thisRequest !== locationRequestNumber) return;
+          refreshButton.disabled = false;
+          if (error.code === error.PERMISSION_DENIED) {
+            setStatus("Allow location access in your browser to see local weather.", true);
+          } else if (error.code === error.TIMEOUT) {
+            setStatus("Couldn't find you just now. Tap refresh to try again.", true);
+          } else {
+            setStatus("Location is unavailable. Check your device settings and try again.", true);
+          }
+        },
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 900000 }
+      );
+    }
+
+    updateClock();
+    window.setInterval(updateClock, 1000);
+    findMyLocation();
+
+    refreshButton.addEventListener("click", findMyLocation);
+    unitsButton.addEventListener("click", () => {
+      useCelsius = !useCelsius;
+      unitsButton.textContent = useCelsius ? "°C" : "°F";
+      unitsButton.setAttribute("aria-label", `Switch to ${useCelsius ? "Fahrenheit" : "Celsius"}`);
+      if (latestWeather) renderWeather(latestWeather);
+    });
+
+    const face = document.querySelector(".pixel-face");
+    const expressionClasses = ["expression-wink", "expression-closed", "expression-open"];
+    let expressionTimeoutId;
+    document.querySelectorAll(".action-button, .dpad-direction").forEach(button => {
+      button.addEventListener("click", () => {
+        button.classList.add("is-pressed");
+        window.setTimeout(() => button.classList.remove("is-pressed"), 180);
+
+        if (button.classList.contains("action-button")) {
+          face.classList.remove(...expressionClasses);
+          face.classList.add(`expression-${button.dataset.expression}`);
+          window.clearTimeout(expressionTimeoutId);
+          expressionTimeoutId = window.setTimeout(() => {
+            face.classList.remove(...expressionClasses);
+          }, 1400);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
